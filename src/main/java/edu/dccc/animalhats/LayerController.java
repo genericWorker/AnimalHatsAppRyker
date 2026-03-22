@@ -20,12 +20,17 @@ public class LayerController {
     private ImageView imageView;
 
     public void init(String title, CircularLinkedList<Picture> pictures, ImageView imageView) {
+        // Guard against empty lists
+        if (pictures == null || pictures.isEmpty()) {
+            System.err.println("Warning: No pictures loaded for " + title);
+            return;
+        }
+
         this.title = title;
         this.pictures = pictures;
         this.iterator = pictures.iterator();
         this.imageView = imageView;
 
-        // Initialize Spinner with a wide range and current value 0
         indexSpinner.setValueFactory(
                 new SpinnerValueFactory.IntegerSpinnerValueFactory(Integer.MIN_VALUE, Integer.MAX_VALUE, 0)
         );
@@ -34,44 +39,44 @@ public class LayerController {
         // Initial update
         updateDisplay(pictures.get(0));
 
-        // Listener for manual spinner changes
         indexSpinner.valueProperty().addListener((obs, oldVal, newVal) -> {
             setIteratorIndex(newVal);
-            // After moving the iterator to the right spot, peek at the next item
-            updateDisplay(iterator.next());
-            // We call .next() but the setIteratorIndex ensures the 'next' item is the one we want
+            // Move to target and update display
+            if (iterator.hasNext()) {
+                updateDisplay(iterator.next());
+            }
         });
     }
 
     private void updateDisplay(Picture pic) {
-        // Updated to use the getter methods from your Picture class
-        imageView.setImage(pic.getImage());
-        statusLabel.setText(String.format("%s: %s", title, pic.getName()));
+        if (pic != null) {
+            imageView.setImage(pic.getImage());
+            statusLabel.setText(String.format("%s: %s", title, pic.getName()));
+        }
     }
 
     private void setIteratorIndex(int index) {
         int size = pictures.size();
-        // Normalize the index to handle negative numbers from the spinner
         int normalizedIndex = ((index % size) + size) % size;
 
-        int distance = normalizedIndex - (iterator.nextIndex() % size);
-        int cutoff = size / 2;
+        // Current position of iterator
+        int currentPos = iterator.nextIndex() % size;
+        int distance = normalizedIndex - currentPos;
 
-        // Implementation of your "Shortest Path" logic
-        if ((distance >= 0 && distance < cutoff) || (distance < 0 && -distance > cutoff)) {
-            while (iterator.nextIndex() % size != normalizedIndex) {
-                iterator.next();
-            }
+        // Logic to find the shortest wrap-around distance
+        if (Math.abs(distance) > size / 2) {
+            distance = (distance > 0) ? distance - size : distance + size;
+        }
+
+        if (distance > 0) {
+            for (int i = 0; i < distance; i++) iterator.next();
         } else {
-            while (iterator.nextIndex() % size != normalizedIndex) {
-                iterator.previous();
-            }
+            for (int i = 0; i < Math.abs(distance); i++) iterator.previous();
         }
     }
 
     public void autoStep() {
         if (autoplayBtn.isSelected()) {
-            // Incrementing the spinner value automatically triggers the listener above
             indexSpinner.getValueFactory().setValue(indexSpinner.getValue() + 1);
         }
     }

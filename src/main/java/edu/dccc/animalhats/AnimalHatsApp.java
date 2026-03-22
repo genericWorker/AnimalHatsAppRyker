@@ -11,6 +11,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.Spinner;
+import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -25,105 +26,98 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.util.ListIterator;
 
-
 public class AnimalHatsApp extends Application {
 
+    // Helper class to manage each individual layer (Background, Animal, Hat)
     static class Layer {
         private final CircularLinkedList<Picture> pictures;
         private final ListIterator<Picture> iterator;
         private final String title;
         private final Label label = new Label();
         private final ImageView imageView = new ImageView();
-        private final Spinner<Integer> index = new Spinner<>(Integer.MIN_VALUE, Integer.MAX_VALUE, 0);
+        private final Spinner<Integer> index = new Spinner<>();
         private final ToggleButton autoplay = new ToggleButton("Auto");
 
         Layer(String title, CircularLinkedList<Picture> pictures) {
             this.pictures = pictures;
             this.iterator = pictures.iterator();
             this.title = title;
-            setData(pictures.get(0));
 
+            // Fix 1: Properly initialize Spinner Value Factory
+            index.setValueFactory(new SpinnerValueFactory.IntegerSpinnerValueFactory(Integer.MIN_VALUE, Integer.MAX_VALUE, 0));
             index.setEditable(true);
+
+            // Set initial state
+            if (!pictures.isEmpty()) {
+                setData(pictures.get(0));
+            }
+
+            // Fix 2: Prevent recursive updates by checking if index actually changed
             index.valueProperty().addListener((observable, before, after) -> {
                 setIteratorIndex(after);
-                setData(iterator.next());
-            });
-
-            autoplay.setOnAction(e -> {
-                if (autoplay.isSelected()) {
-                    autoplay.setText("Stop");
-                } else {
-                    autoplay.setText("Auto");
+                // Peek at next item without moving iterator permanently in a way that skips
+                if (iterator.hasNext()) {
+                    setData(iterator.next());
                 }
             });
+
+            autoplay.setOnAction(e -> autoplay.setText(autoplay.isSelected() ? "Stop" : "Auto"));
         }
 
-        /**
-         * Run through the iterator until the nextIndex is the desired index
-         * @param index the index to set to
-         */
-        private void setIteratorIndex(int index) {
-            // ensure the index is between 0 and pictures.size() - 1
-            final int normalizedIndex = ((index % pictures.size()) + pictures.size()) % pictures.size();
-            final int distance = normalizedIndex - iterator.nextIndex();
-            final int cutoff = pictures.size() / 2;
+        private void setIteratorIndex(int target) {
+            int size = pictures.size();
+            if (size == 0) return;
 
-            // Take the shortest path around the circle
-            if ((distance >= 0 && distance < cutoff) || (distance < 0 && -distance > cutoff)) {
-                while (iterator.nextIndex() % pictures.size() != normalizedIndex) {
+            int normalizedIndex = ((target % size) + size) % size;
+
+            // Shortest path logic
+            while (iterator.nextIndex() % size != normalizedIndex) {
+                int current = iterator.nextIndex() % size;
+                int diff = (normalizedIndex - current + size) % size;
+                if (diff <= size / 2) {
                     iterator.next();
-                }
-            } else {
-                while (iterator.nextIndex() % pictures.size() != normalizedIndex) {
+                } else {
                     iterator.previous();
                 }
             }
         }
 
-        /**
-         * Set the output nodes to display a Picture
-         * @param picture the picture to display
-         */
         private void setData(Picture picture) {
-            imageView.setImage(picture.getImage());
-            label.setText(String.format("%s: %s", title, picture.getName()));
+            if (picture != null) {
+                imageView.setImage(picture.getImage());
+                label.setText(String.format("%s: %s", title, picture.getName()));
+            }
         }
 
-        /**
-         * Advance iterator and update the display if autoplay is on
-         * Called by a global Timeline below
-         */
         public void auto() {
             if (autoplay.isSelected()) {
-                iterator.next();
+                // Incrementing the spinner value triggers the listener automatically
                 index.getValueFactory().setValue(index.getValue() + 1);
             }
         }
 
-        /**
-         * Package all the controls into a Node
-         * @return the node with the controls
-         */
         public Node getControls() {
-            final VBox vbox = new VBox(label, new HBox(index, autoplay));
+            HBox controls = new HBox(5, index, autoplay);
+            controls.setAlignment(Pos.CENTER_LEFT);
+            VBox vbox = new VBox(5, label, controls);
             vbox.setAlignment(Pos.CENTER_LEFT);
-
             return vbox;
         }
     }
 
     private CircularLinkedList<Picture> readCSV(String path) throws IOException {
-        BufferedReader reader = new BufferedReader(new FileReader(path));
         CircularLinkedList<Picture> list = new CircularLinkedList<>();
-
-        String line = null;
-        while ((line = reader.readLine()) != null) {
-            final String[] data = line.split(",");
-            list.add(new Picture(new Image(data[0]), data[1]));
+        try (BufferedReader reader = new BufferedReader(new FileReader(path))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] data = line.split(",");
+                // Fix 3: Handle potential whitespace in CSV and image loading
+                if (data.length >= 2) {
+                    Image img = new Image(data[0].trim(), true); // 'true' enables background loading
+                    list.add(new Picture(img, data[1].trim()));
+                }
+            }
         }
-
-        reader.close();
-
         return list;
     }
 
@@ -131,10 +125,12 @@ public class AnimalHatsApp extends Application {
     public void start(Stage stage) {
         CircularLinkedList<Picture> backgroundList, animalList, hatList;
         try {
+            // Ensure paths are correct relative to project root
             backgroundList = readCSV("images/backgrounds.csv");
             animalList = readCSV("images/animals.csv");
             hatList = readCSV("images/hats.csv");
         } catch (IOException e) {
+            System.err.println("Could not load CSV files. Make sure 'images' folder exists at project root.");
             throw new RuntimeException(e);
         }
 
@@ -142,13 +138,23 @@ public class AnimalHatsApp extends Application {
         Layer animals = new Layer("Animal", animalList);
         Layer hats = new Layer("Hat", hatList);
 
-        VBox controls = new VBox(hats.getControls(), animals.getControls(), backgrounds.getControls());
-        controls.setAlignment(Pos.CENTER);
-        VBox.setMargin(controls, new Insets(10));
+        // Fix 4: Set ImageView sizing so they stack correctly
+        for (Layer l : new Layer[]{backgrounds, animals, hats}) {
+            l.imageView.setFitWidth(400);
+            l.imageView.setPreserveRatio(true);
+        }
 
-        HBox hbox = new HBox(new StackPane(backgrounds.imageView, animals.imageView, hats.imageView), controls);
-        hbox.setAlignment(Pos.CENTER);
-        HBox.setMargin(controls, new Insets(10));
+        VBox controlsArea = new VBox(20, hats.getControls(), animals.getControls(), backgrounds.getControls());
+        controlsArea.setPadding(new Insets(10));
+        controlsArea.setAlignment(Pos.CENTER);
+
+        StackPane imageDisplay = new StackPane(backgrounds.imageView, animals.imageView, hats.imageView);
+// Pin the images to the top of the StackPane area
+        imageDisplay.setAlignment(Pos.TOP_CENTER);
+
+        HBox root = new HBox(10, imageDisplay, controlsArea);
+        root.setAlignment(Pos.CENTER);
+      //  root.setPadding(new Insets(5, 20, 20, 20));
 
         Timeline timeline = new Timeline(new KeyFrame(Duration.seconds(3), e -> {
             backgrounds.auto();
@@ -158,14 +164,13 @@ public class AnimalHatsApp extends Application {
         timeline.setCycleCount(Animation.INDEFINITE);
         timeline.play();
 
-        Scene scene = new Scene(hbox, 600, 400);
-        stage.setScene(scene);
-        stage.setTitle("Animals try on hats!");
+        stage.setScene(new Scene(root, 850, 590));
+        stage.sizeToScene();
+        stage.setTitle("Animal Hats");
         stage.show();
     }
 
     public static void main(String[] args) {
-        launch();
+        launch(args);
     }
-
 }

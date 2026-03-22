@@ -2,7 +2,7 @@ package edu.dccc.animalhats;
 
 import javafx.scene.image.Image;
 
-class Picture {
+public class Picture {
     private final Image image;
     private final String name;
 

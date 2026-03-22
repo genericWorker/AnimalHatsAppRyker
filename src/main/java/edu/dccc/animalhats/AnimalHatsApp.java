@@ -28,16 +28,6 @@ import java.util.ListIterator;
 
 public class AnimalHatsApp extends Application {
 
-    static class Picture {
-        private final Image image;
-        private final String name;
-
-        Picture(Image image, String name) {
-            this.image = image;
-            this.name = name;
-        }
-    }
-
     static class Layer {
         private final CircularLinkedList<Picture> pictures;
         private final ListIterator<Picture> iterator;
@@ -95,8 +85,8 @@ public class AnimalHatsApp extends Application {
          * @param picture the picture to display
          */
         private void setData(Picture picture) {
-            imageView.setImage(picture.image);
-            label.setText(String.format("%s: %s", title, picture.name));
+            imageView.setImage(picture.getImage());
+            label.setText(String.format("%s: %s", title, picture.getName()));
         }
 
         /**

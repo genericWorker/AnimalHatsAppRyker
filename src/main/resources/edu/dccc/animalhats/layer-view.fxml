@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Spinner?>
+<?import javafx.scene.control.ToggleButton?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox alignment="CENTER_LEFT" spacing="10.0" xmlns:fx="http://javafx.com/fxml"
+      fx:controller="edu.dccc.animalhats.LayerController">
+    <padding>
+        <Insets bottom="5.0" left="10.0" right="10.0" top="5.0"/>
+    </padding>
+
+    <Label fx:id="statusLabel" text="Layer: Name" style="-fx-font-weight: bold;"/>
+
+    <HBox spacing="10.0" alignment="CENTER_LEFT">
+        <Spinner fx:id="indexSpinner" editable="true" prefWidth="80.0"/>
+
+        <ToggleButton fx:id="autoplayBtn" text="Auto" onAction="#onToggleAutoplay"/>
+    </HBox>
+</VBox>
